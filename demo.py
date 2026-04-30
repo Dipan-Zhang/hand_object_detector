@@ -22,6 +22,7 @@ import torch.nn as nn
 import torch.optim as optim
 import torch.nn.functional as F 
 from PIL import Image
+import pickle
 
 import torchvision.transforms as transforms
 import torchvision.datasets as dset
@@ -107,6 +108,9 @@ def parse_args():
   parser.add_argument('--thresh_obj', default=0.5,
                       type=float,
                       required=False)
+  parser.add_argument('--results_pkl', dest='results_pkl',
+                      help='path to save detection results as a pickle file',
+                      default=None, type=str)
 
   args = parser.parse_args()
   return args
@@ -241,10 +245,13 @@ if __name__ == '__main__':
       print(f'image dir = {args.image_dir}')
       print(f'save dir = {args.save_dir}')
       imglist = os.listdir(args.image_dir)
+      imglist.sort()
       num_images = len(imglist)
 
     print('Loaded Photo: {} images.'.format(num_images))
 
+    # store per-frame detections if requested
+    results_dict = {}
 
     while (num_images >= 0):
         total_tic = time.time()
@@ -372,6 +379,13 @@ if __name__ == '__main__':
           # visualization
           im2show = vis_detections_filtered_objects_PIL(im2show, obj_dets, hand_dets, thresh_hand, thresh_obj)
 
+        # save raw detections for post-processing / analysis pipeline
+        if webcam_num == -1:
+          results_dict[im_file] = {
+            'obj_dets': obj_dets,
+            'hand_dets': hand_dets,
+          }
+
         misc_toc = time.time()
         nms_time = misc_toc - misc_tic
 
@@ -399,3 +413,11 @@ if __name__ == '__main__':
     if webcam_num >= 0:
         cap.release()
         cv2.destroyAllWindows()
+
+    # persist detection results if requested
+    if args.results_pkl is not None and webcam_num == -1:
+        results_pkl_dir = os.path.dirname(args.results_pkl)
+        if results_pkl_dir:
+            os.makedirs(results_pkl_dir, exist_ok=True)
+        with open(args.results_pkl, 'wb') as f:
+            pickle.dump(results_dict, f)
